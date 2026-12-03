@@ -13,19 +13,35 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android licenses
-        run: "yes | sdkmanager --licenses || true"
-
+      # Runner Ubuntu có sẵn Android SDK. Nếu không, tự tải command-line tools.
       - name: Install Android SDK packages
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          set -e
+          if command -v sdkmanager >/dev/null 2>&1; then
+            SM="$(command -v sdkmanager)"
+          elif [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          elif [ -n "$ANDROID_SDK_ROOT" ] && [ -x "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SM="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          else
+            echo "Không thấy sdkmanager, đang tải command-line tools..."
+            SDK=/usr/local/lib/android/sdk
+            sudo mkdir -p "$SDK/cmdline-tools"
+            curl -sSLo /tmp/tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q /tmp/tools.zip -d /tmp/cmdline-tools
+            sudo mv /tmp/cmdline-tools/cmdline-tools "$SDK/cmdline-tools/latest"
+            export ANDROID_HOME="$SDK"
+            echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+            echo "$SDK/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+            SM="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          yes | "$SM" --licenses > /dev/null || true
+          "$SM" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
