@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -57,3 +59,12 @@ jobs:
           name: otp-clipboard-bridge-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+
+      # Tạo Release để tải file .apk trực tiếp (không cần giải nén artifact).
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: OTP Clipboard Bridge build ${{ github.run_number }}
+          files: app/build/outputs/apk/debug/*.apk
+          generate_release_notes: false
