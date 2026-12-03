@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">OTP Clipboard Bridge</string>
+    <string name="xposed_description">Đọc mã OTP từ thông báo/SMS và tự sao chép vào clipboard để Gboard gợi ý dán.</string>
+    <string name="app_intro">Module LSPosed tự dùng: khi có OTP trong Gmail, Zalo hoặc Tin nhắn, module sẽ trích mã và copy vào clipboard.</string>
+    <string name="btn_sms">Cấp quyền đọc SMS (fallback)</string>
+    <string name="btn_accessibility">Mở cài đặt trợ năng (dự phòng)</string>
+    <string name="btn_test">Test parser + copy clipboard</string>
+    <string name="privacy_note">Lưu ý riêng tư: module chỉ xử lý cục bộ trên máy. Không gửi mã OTP ra mạng. Chỉ dùng cho thiết bị của bạn và các tài khoản bạn được phép truy cập.</string>
+    <string name="accessibility_desc">Dự phòng cho việc ghi clipboard khi nhận OTP.</string>
+
+    <string-array name="xposed_scope">
+        <item>com.google.android.gm</item>
+        <item>com.zing.zalo</item>
+        <item>com.google.android.apps.messaging</item>
+        <item>com.android.mms</item>
+        <item>com.samsung.android.messaging</item>
+    </string-array>
+</resources>
