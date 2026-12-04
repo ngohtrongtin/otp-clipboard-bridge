@@ -38,6 +38,9 @@ object NotificationHook {
 
     private val REMOTE_METHOD_NAME_REGEX = Regex("set[A-Z]\\w*")
 
+    @Volatile
+    private var lastSkipLogAt = 0L
+
     fun install(lpparam: XC_LoadPackage.LoadPackageParam) {
         installRemoteViewsHook(lpparam)
 
@@ -51,7 +54,19 @@ object NotificationHook {
                     val text = collectText(notification)
                     if (text.isBlank()) return
 
-                    val code = OtpParser.extract(text, lpparam.packageName) ?: return
+                    val code = OtpParser.extract(text, lpparam.packageName)
+                    if (code == null) {
+                        // Log thưa (3 giây/lần) để biết hook có chạy nhưng parser không khớp.
+                        val now = System.currentTimeMillis()
+                        if (now - lastSkipLogAt > 3000) {
+                            lastSkipLogAt = now
+                            XposedBridge.log(
+                                "OtpBridge: ${lpparam.packageName} có thông báo nhưng không khớp OTP"
+                            )
+                        }
+                        return
+                    }
+
                     val context = AndroidAppHelper.currentApplication() ?: return
                     OtpBus.publish(context, code, lpparam.packageName)
                 } catch (t: Throwable) {

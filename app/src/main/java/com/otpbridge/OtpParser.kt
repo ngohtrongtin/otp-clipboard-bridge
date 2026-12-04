@@ -105,6 +105,7 @@ object OtpParser {
         val globalStrong = strongKeywordRegex.containsMatchIn(text)
         val globalMedium = !globalStrong && mediumKeywordRegex.containsMatchIn(text)
         val globalProvider = providerRegex.containsMatchIn(text)
+        val compact = text.trim().length <= 24
         val scored = ArrayList<Pair<Candidate, Int>>()
 
         for (line in lines) {
@@ -127,7 +128,7 @@ object OtpParser {
                     globalStrong = globalStrong,
                     globalMedium = globalMedium,
                     globalProvider = globalProvider,
-                    compact = text.trim().length <= 24
+                    compact = compact
                 )
                 scored.add(candidate to value)
             }
@@ -137,8 +138,8 @@ object OtpParser {
                 consider(match.groupValues[1], match.range.first, false)
             }
 
-            // Mã tách nhóm: chỉ xét khi dòng có tín hiệu OTP/code để tránh nhầm số điện thoại/ngày tháng.
-            if (lineStrong || lineMedium || globalStrong || globalMedium) {
+            // Mã tách nhóm: xét khi có tín hiệu OTP/code, hoặc khi cả thông báo rất ngắn.
+            if (lineStrong || lineMedium || globalStrong || globalMedium || compact) {
                 grouped3Regex.findAll(line).forEach { match ->
                     consider(
                         match.groupValues[1] + match.groupValues[2] + match.groupValues[3],
@@ -204,7 +205,7 @@ object OtpParser {
             code.length == 6 -> 32
             code.length == 7 || code.length == 8 -> 24
             code.length == 5 -> 22
-            code.length == 4 && code.all { it.isDigit() } -> 6
+            code.length == 4 && code.all { it.isDigit() } -> 12
             else -> 14
         }
 
@@ -237,8 +238,14 @@ object OtpParser {
             value += 6
         }
 
-        // Mã 4 số gần như vô nghĩa nếu dòng không có từ khóa OTP mạnh.
-        if (code.length == 4 && code.all { it.isDigit() } && !lineStrong) value -= 25
+        // Mã 4 số: chấp nhận nếu có từ khóa OTP/code; nếu hoàn toàn không có thì trừ mạnh.
+        if (code.length == 4 && code.all { it.isDigit() } && !lineStrong) {
+            if (lineMedium || globalMedium) {
+                value += 16
+            } else {
+                value -= 25
+            }
+        }
 
         // Tin rất ngắn, gần như chỉ có mỗi mã.
         if (compact) value += if (lineStrong) 5 else 12
