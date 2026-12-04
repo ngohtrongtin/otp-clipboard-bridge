@@ -47,23 +47,10 @@ object NotificationText {
         }
 
         // 3) MessagingStyle: toàn bộ tin nhắn trong hội thoại.
-        runCatching {
-            val style = Notification.MessagingStyle.extractMessagingStyleFromNotification(notification)
-            style?.messages?.forEach { message ->
-                add(parts, message.text)
-                add(parts, message.sender?.toString())
-            }
-        }
+        addMessageBundles(parts, extras.getParcelableArray(Notification.EXTRA_MESSAGES))
 
         // 4) Historic messages (Android 9+).
-        runCatching {
-            extras.getParcelableArray(EXTRA_HISTORIC_MESSAGES)?.forEach { item ->
-                if (item is Bundle) {
-                    add(parts, item.getCharSequence("text"))
-                    add(parts, item.getCharSequence("sender"))
-                }
-            }
-        }
+        addMessageBundles(parts, extras.getParcelableArray(EXTRA_HISTORIC_MESSAGES))
 
         // 5) Wearable pages: Gmail có thể đặt nội dung email ở đây.
         runCatching {
@@ -77,6 +64,32 @@ object NotificationText {
         }
 
         return if (parts.isEmpty()) null else parts.joinToString("\n")
+    }
+
+    /**
+     * Dùng API public Notification.MessagingStyle.Message.getMessagesFromBundleArray()
+     * thay cho extractMessagingStyleFromNotification() (hàm hidden, không compile được).
+     * Bundle tin nhắn nằm trong EXTRA_MESSAGES / EXTRA_HISTORIC_MESSAGES.
+     */
+    private fun addMessageBundles(
+        parts: LinkedHashSet<String>,
+        bundles: Array<out android.os.Parcelable>?
+    ) {
+        if (bundles == null || bundles.isEmpty()) return
+        runCatching {
+            Notification.MessagingStyle.Message.getMessagesFromBundleArray(bundles).forEach { message ->
+                add(parts, message.text)
+                add(parts, message.sender?.toString())
+            }
+        }.onFailure {
+            // Fallback: đọc trực tiếp key "text"/"sender" nếu cấu trúc Bundle khác phiên bản.
+            bundles.forEach { item ->
+                if (item is Bundle) {
+                    add(parts, item.getCharSequence("text"))
+                    add(parts, item.getCharSequence("sender"))
+                }
+            }
+        }
     }
 
     private fun addDeep(parts: LinkedHashSet<String>, value: Any?, depth: Int) {

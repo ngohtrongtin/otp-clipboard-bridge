@@ -221,12 +221,12 @@ object OtpParser {
         if (lineStrong) {
             value += 60
         } else if (lineMedium) {
-            value += 15
+            value += 18
         } else if (globalStrong) {
             // Từ khóa OTP nằm ở dòng khác (tiêu đề email, tên người gửi…).
             value += 15
         } else if (globalMedium) {
-            value += 12
+            value += 14
         }
 
         if (lineNegative) value -= 40
@@ -251,12 +251,12 @@ object OtpParser {
         return when {
             // Chat cá nhân: chỉ nhận khi có tín hiệu OTP rõ ràng.
             pkg.contains("telegram") || pkg.contains("whatsapp") || pkg == "com.zing.zalo" ->
-                if (globalStrong) 50 else 70
+                if (globalStrong) 45 else 60
             // Gmail thường chỉ có tiêu đề + snippet ngắn.
-            pkg == "com.google.android.gm" -> 45
+            pkg == "com.google.android.gm" -> 42
             // SMS / app tin nhắn hệ thống: ưu tiên bắt được mã.
-            pkg == "sms" || pkg.contains("messaging") || pkg == "com.android.mms" -> 38
-            else -> 45
+            pkg == "sms" || pkg.contains("messaging") || pkg == "com.android.mms" -> 35
+            else -> 42
         }
     }
 }

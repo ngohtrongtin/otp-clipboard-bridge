@@ -51,7 +51,22 @@ jobs:
       - name: Build debug APK
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          set +e
+          ./gradlew assembleDebug --no-daemon --stacktrace > build.log 2>&1
+          status=$?
+          if [ $status -ne 0 ]; then
+            {
+              echo "## Build failed (exit $status)"
+              echo ""
+              echo '```'
+              tail -c 15000 build.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "--- last 200 lines of build.log ---"
+            tail -n 200 build.log
+            exit $status
+          fi
+          tail -n 50 build.log
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
