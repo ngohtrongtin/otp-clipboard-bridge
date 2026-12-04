@@ -10,8 +10,13 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage
 /**
  * Hook các API post notification trong từng app được chọn scope.
  *
- * Cách này không phụ thuộc vào class bị obfuscate của Zalo/Gmail: mọi app đều phải
- * post Notification khi có tin nhắn/mail mới, nên ta chỉ cần đọc nội dung Notification.
+ * Cách này không phụ thuộc vào class bị obfuscate của Zalo/Gmail/Telegram/WhatsApp:
+ * mọi app đều phải post Notification khi có tin nhắn/mail mới, nên ta chỉ cần đọc
+ * nội dung Notification.
+ *
+ * Ngoài extras chuẩn, module còn:
+ *  - đọc MessagingStyle + historic messages + wearable pages (xem NotificationText)
+ *  - bắt text từ RemoteViews để lấy nội dung Gmail không nằm trong extras
  *
  * Hook chạy ngay trong tiến trình app đang nhận tin, nên việc ghi ClipboardManager
  * hợp lệ ở phần lớn thiết bị.
@@ -24,7 +29,18 @@ object NotificationHook {
         "notifyAsPackageNoManifestMutation"
     )
 
+    private val REMOTE_VIEW_TEXT_METHODS = arrayOf(
+        "setTextViewText",
+        "setCharSequence",
+        "setCharSequenceText",
+        "setStringText"
+    )
+
+    private val REMOTE_METHOD_NAME_REGEX = Regex("set[A-Z]\\w*")
+
     fun install(lpparam: XC_LoadPackage.LoadPackageParam) {
+        installRemoteViewsHook(lpparam)
+
         val clazz = XposedHelpers.findClass("android.app.NotificationManager", lpparam.classLoader)
 
         val callback = object : XC_MethodHook() {
@@ -32,10 +48,11 @@ object NotificationHook {
                 try {
                     val notification = param.args.firstOrNull { it is Notification } as? Notification
                         ?: return
-                    val text = readNotificationText(notification) ?: return
-                    val code = OtpParser.extract(text) ?: return
+                    val text = collectText(notification)
+                    if (text.isBlank()) return
 
-                    val context = AndroidAppHelper.currentApplication()
+                    val code = OtpParser.extract(text, lpparam.packageName) ?: return
+                    val context = AndroidAppHelper.currentApplication() ?: return
                     OtpBus.publish(context, code, lpparam.packageName)
                 } catch (t: Throwable) {
                     XposedBridge.log("OtpBridge: lỗi notify hook (${lpparam.packageName}): ${t.message}")
@@ -50,17 +67,40 @@ object NotificationHook {
         }
     }
 
-    private fun readNotificationText(notification: Notification): String? {
-        val extras = notification.extras ?: return null
-        val parts = ArrayList<String>()
+    /** Ghép nội dung từ Notification + text RemoteViews vừa dựng (dành cho Gmail). */
+    private fun collectText(notification: Notification): String {
+        val fromNotification = NotificationText.extract(notification).orEmpty()
+        val fromRemoteViews = RemoteViewsText.recent()
 
-        extras.getCharSequence(Notification.EXTRA_TITLE)?.let { parts.add(it.toString()) }
-        extras.getCharSequence(Notification.EXTRA_TEXT)?.let { parts.add(it.toString()) }
-        extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.let { parts.add(it.toString()) }
-        extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)?.let { lines ->
-            lines.forEach { parts.add(it.toString()) }
+        return when {
+            fromNotification.isBlank() -> fromRemoteViews
+            fromRemoteViews.isBlank() -> fromNotification
+            else -> fromNotification + "\n" + fromRemoteViews
         }
+    }
 
-        return if (parts.isEmpty()) null else parts.joinToString("\n")
+    private fun installRemoteViewsHook(lpparam: XC_LoadPackage.LoadPackageParam) {
+        runCatching {
+            val clazz = XposedHelpers.findClass("android.widget.RemoteViews", lpparam.classLoader)
+            val callback = object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: XC_MethodHook.MethodHookParam) {
+                    runCatching {
+                        for (arg in param.args) {
+                            if (arg !is CharSequence) continue
+                            val raw = arg.toString()
+                            // Bỏ qua tên method dạng "setText" của setCharSequence(viewId, methodName, value).
+                            if (REMOTE_METHOD_NAME_REGEX.matches(raw)) continue
+                            RemoteViewsText.record(arg)
+                        }
+                    }
+                }
+            }
+
+            REMOTE_VIEW_TEXT_METHODS.forEach { name ->
+                runCatching { XposedBridge.hookAllMethods(clazz, name, callback) }
+            }
+        }.onFailure {
+            XposedBridge.log("OtpBridge: hook RemoteViews lỗi: ${it.message}")
+        }
     }
 }

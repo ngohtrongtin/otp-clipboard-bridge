@@ -16,7 +16,7 @@
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="Tự copy mã OTP từ Gmail/Zalo/SMS vào clipboard cho Gboard." />
+            android:value="Tự copy mã OTP từ Gmail/Zalo/Telegram/WhatsApp/SMS vào clipboard cho Gboard." />
         <meta-data
             android:name="xposedminversion"
             android:value="93" />

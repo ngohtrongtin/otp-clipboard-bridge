@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">OTP Clipboard Bridge</string>
-    <string name="xposed_description">Đọc mã OTP từ thông báo/SMS và tự sao chép vào clipboard để Gboard gợi ý dán.</string>
-    <string name="app_intro">Module LSPosed tự dùng: khi có OTP trong Gmail, Zalo hoặc Tin nhắn, module sẽ trích mã và copy vào clipboard.</string>
+    <string name="xposed_description">Đọc mã OTP từ Gmail/Zalo/Telegram/WhatsApp/SMS và tự sao chép vào clipboard để Gboard gợi ý dán.</string>
+    <string name="app_intro">Module LSPosed tự dùng: khi có OTP trong Gmail, Zalo, Telegram, WhatsApp hoặc Tin nhắn, module sẽ đọc toàn bộ nội dung thông báo, phân biệt OTP thật với tin thường rồi copy mã vào clipboard.</string>
     <string name="btn_sms">Cấp quyền đọc SMS (fallback)</string>
     <string name="btn_accessibility">Mở cài đặt trợ năng (dự phòng)</string>
     <string name="btn_test">Test parser + copy clipboard</string>
@@ -13,6 +13,11 @@
         <item>com.google.android.gm</item>
         <item>com.zing.zalo</item>
         <item>com.google.android.apps.messaging</item>
+        <item>org.telegram.messenger</item>
+        <item>org.telegram.messenger.web</item>
+        <item>org.telegram.plus</item>
+        <item>com.whatsapp</item>
+        <item>com.whatsapp.w4b</item>
         <item>com.android.mms</item>
         <item>com.samsung.android.messaging</item>
     </string-array>

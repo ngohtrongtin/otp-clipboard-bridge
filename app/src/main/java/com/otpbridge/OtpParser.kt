@@ -3,79 +3,163 @@ package com.otpbridge
 /**
  * Trích mã OTP từ nội dung thông báo / tin nhắn.
  *
- * Chiến lược:
- *  - Ưu tiên các dòng có từ khóa OTP.
- *  - Hỗ trợ mã liền (123456) và mã có khoảng trắng/gạch (123 456, 123-456).
- *  - Lọc link, số điện thoại, mã toàn số giống nhau, mã tăng/giảm dần.
- *  - Ưu tiên mã 6 số.
+ * Điểm khác biệt so với bản cũ:
+ *  - Quét TOÀN BỘ nội dung (mọi dòng), không chỉ dòng có từ khóa.
+ *  - Chấm điểm từng mã theo ngữ cảnh: từ khóa OTP, tên dịch vụ, định dạng mã,
+ *    và trừ điểm mạnh khi gần các từ như đơn hàng/giá/khuyến mãi/giao dịch…
+ *  - Chỉ trả về mã khi điểm vượt ngưỡng, nên tin nhắn thường không bị copy nhầm.
  */
 object OtpParser {
 
-    private val codeRegex = Regex("(?<![A-Za-z0-9])([A-Za-z0-9]{4,12})(?![A-Za-z0-9])")
+    private data class Candidate(
+        val code: String,
+        val index: Int,
+        val line: String
+    )
 
-    /** Mã bị tách nhóm, ví dụ "123 456" hoặc "12-34-56". */
-    private val spacedCodeRegex = Regex("(?<!\\d)(\\d{2,4})[ -](\\d{2,4})(?!\\d)")
+    /** Mã liền: 123456, G-482913, A1B2C3… */
+    private val contiguousRegex =
+        Regex("(?<![\\p{L}\\p{N}])([A-Za-z0-9]{4,10})(?![\\p{L}\\p{N}])")
 
-    /** Mã tách 3 nhóm, ví dụ "48-29-13" hoặc "482 913 22". */
-    private val spacedCode3Regex =
+    /** Mã tách 3 nhóm: 48-29-13, 482 913 220. */
+    private val grouped3Regex =
         Regex("(?<!\\d)(\\d{2,4})[ -](\\d{2,4})[ -](\\d{2,4})(?!\\d)")
 
-    // (?iu) = CASE_INSENSITIVE + UNICODE_CASE, để "MÃ XÁC THỰC" khớp "mã xác thực".
-    private val keywordRegex = Regex(
-        "(?iu)(otp|one.?time|\\bcode\\b|mã|ma\\s*xac|xác\\s*thực|verification|verify|" +
-            "\\bpin\\b|passcode|mật\\s*mã|验证码|認証|رمز|كود)"
+    /** Mã tách 2 nhóm: 482 913, 12-34-56. */
+    private val grouped2Regex =
+        Regex("(?<!\\d)(\\d{2,4})[ -](\\d{2,4})(?!\\d)")
+
+    // Từ khóa rất mạnh: gần như chắc chắn là OTP.
+    private val strongKeywordRegex = Regex(
+        "(?iu)(" +
+            "otp|one[\\s-]?time(?:\\s*(?:password|passcode|code|pin|number))?|" +
+            "verification(?:\\s*(?:code|pin|number))?|verify\\s*code|" +
+            "security\\s*code|authentication\\s*code|confirmation\\s*code|" +
+            "login\\s*code|sign[\\s-]?in\\s*code|access\\s*code|passcode|" +
+            "\\bpin\\b|2fa|two[\\s-]?factor|" +
+            "(?:whatsapp|telegram|google|facebook|instagram|tiktok|zalo|apple|microsoft|" +
+            "shopee|lazada|grab|binance|coinbase|twitter)\\s*(?:code|otp|pin|verification)|" +
+            "do\\s*not\\s*share|don'?t\\s*share|never\\s*share|" +
+            "không\\s*chia\\s*sẻ|khong\\s*chia\\s*se|" +
+            "mã\\s*(?:otp|xác\\s*(?:thực|minh|nhận)|xac\\s*(?:thuc|minh|nhan)|" +
+            "đăng\\s*nhập|dang\\s*nhap|kích\\s*hoạt|kich\\s*hoat|bảo\\s*mật|bao\\s*mat|" +
+            "một\\s*lần|mot\\s*lan)|" +
+            "ma\\s*(?:otp|xac\\s*(?:thuc|minh|nhan)|dang\\s*nhap|kich\\s*hoat|bao\\s*mat)|" +
+            "xác\\s*thực|xac\\s*thuc|xác\\s*minh|xac\\s*minh|mật\\s*mã|mat\\s*khau|" +
+            "验证码|認証|رمز|كود" +
+        ")"
+    )
+
+    // Từ khóa trung bình: có thể là OTP nhưng cũng có thể là tin thường.
+    private val mediumKeywordRegex = Regex(
+        "(?iu)(\\bcode\\b|\\bmã\\b|\\bma\\b|verify|verification|" +
+            "xác\\s*nhận|xac\\s*nhan|confirm|kích\\s*hoạt|kich\\s*hoat|" +
+            "đăng\\s*nhập|dang\\s*nhap|login|sign[\\s-]?in|security|" +
+            "bảo\\s*mật|bao\\s*mat|reset|khôi\\s*phục|khoi\\s*phuc|" +
+            "password|mật\\s*khẩu|mat\\s*khau|tài\\s*khoản|tai\\s*khoan|" +
+            "activate|authentication|authenticate)"
+    )
+
+    // Từ khóa làm GIẢM điểm: rất dễ là mã đơn hàng / giá / khuyến mãi / giao dịch.
+    private val negativeRegex = Regex(
+        "(?iu)(order|đơn\\s*hàng|don\\s*hang|tracking|vận\\s*đơn|van\\s*don|" +
+            "coupon|voucher|discount|promo|exclusive|offer|deal|sale|" +
+            "giảm\\s*giá|giam\\s*gia|khuyến\\s*mãi|khuyen\\s*mai|" +
+            "ưu\\s*đãi|uu\\s*dai|quà\\s*tặng|qua\\s*tang|" +
+            "price|giá|\\bvnd\\b|₫|\\busd\\b|\\$|%|" +
+            "số\\s*dư|so\\s*du|balance|số\\s*tài\\s*khoản|so\\s*tai\\s*khoan|" +
+            "account\\s*(?:number|no)|hợp\\s*đồng|hop\\s*dong|" +
+            "hóa\\s*đơn|hoa\\s*don|invoice|receipt|biên\\s*lai|bien\\s*lai|" +
+            "ticket|booking|reservation|mã\\s*vé|ma\\s*ve|đặt\\s*chỗ|dat\\s*cho|" +
+            "mã\\s*(?:đơn|vận|giảm|khuyến|dự\\s*thầu|bưu)|" +
+            "ma\\s*(?:don|van|giam|khuyen|du|buu)|" +
+            "bưu\\s*phẩm|buu\\s*pham|package|parcel|shipment|delivery|" +
+            "giao\\s*hàng|giao\\s*hang|pickup|nhận\\s*hàng|nhan\\s*hang|" +
+            "transaction|giao\\s*dịch|giao\\s*dich|" +
+            "points|điểm|diem|reward|phần\\s*thưởng|phan\\s*thuong|" +
+            "subscribe|unsubscribe|newsletter)"
     )
 
     private val noiseRegex = Regex(
-        "(https?://|www\\.|@|\\+84|\\+\\d{1,3}[\\s.-]?\\d{2,}|\\b\\d{2,3}[\\s.-]\\d{3}[\\s.-]\\d{3,4}\\b)",
-        RegexOption.IGNORE_CASE
+        "(?i)(https?://|www\\.|\\b[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}\\b|" +
+            "\\+\\d{1,3}[\\s.-]?\\d{2,}|\\b0\\d{9,10}\\b|" +
+            "\\b\\d{2,3}[\\s.-]\\d{3}[\\s.-]\\d{3,4}\\b)"
     )
 
-    /** Số kiểu 1.299.000 hoặc 1,299,000 (giá tiền) — không phải OTP. */
-    private val thousandsRegex = Regex("\\d{1,3}(?:[.,]\\d{3})+")
+    private val providerRegex = Regex(
+        "(?iu)(google|facebook|tiktok|zalo|whatsapp|telegram|instagram|apple|microsoft|" +
+            "shopee|lazada|grab|binance|coinbase|twitter|bank|" +
+            "ngân\\s*hàng|ngan\\s*hang|vietcombank|techcombank|mbbank|bidv|" +
+            "vietinbank|tpbank|sacombank|vpbank|acb)"
+    )
 
-    fun extract(raw: String): String? {
-        if (raw.isBlank() || raw.length > 4000) return null
+    fun extract(raw: String, sourcePackage: String? = null): String? {
+        if (raw.isBlank()) return null
 
-        val text = normalizeDigits(raw)
+        val text = normalizeDigits(raw).take(6000)
+        if (text.isBlank()) return null
+
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.isEmpty()) return null
 
-        // Dòng có từ khóa được xét trước; nếu không có thì xét tất cả.
-        val keywordLines = lines.filter { keywordRegex.containsMatchIn(it) }
-        val pools = if (keywordLines.isNotEmpty()) keywordLines else lines
+        val globalStrong = strongKeywordRegex.containsMatchIn(text)
+        val globalMedium = !globalStrong && mediumKeywordRegex.containsMatchIn(text)
+        val globalProvider = providerRegex.containsMatchIn(text)
+        val scored = ArrayList<Pair<Candidate, Int>>()
 
-        val candidates = LinkedHashSet<String>()
-        for (line in pools) {
-            val hasKeyword = keywordRegex.containsMatchIn(line)
-            if (!hasKeyword && (noiseRegex.containsMatchIn(line) || thousandsRegex.containsMatchIn(line))) {
-                continue
+        for (line in lines) {
+            val lineStrong = strongKeywordRegex.containsMatchIn(line)
+            val lineMedium = mediumKeywordRegex.containsMatchIn(line)
+            val lineNegative = negativeRegex.containsMatchIn(line)
+            val lineNoise = noiseRegex.containsMatchIn(line)
+
+            fun consider(code: String, index: Int, fromGrouped: Boolean) {
+                if (!isPlausible(code)) return
+                val candidate = Candidate(code, index, line)
+                val value = score(
+                    candidate = candidate,
+                    line = line,
+                    lineStrong = lineStrong,
+                    lineMedium = lineMedium,
+                    lineNegative = lineNegative,
+                    lineNoise = lineNoise,
+                    fromGrouped = fromGrouped,
+                    globalStrong = globalStrong,
+                    globalMedium = globalMedium,
+                    globalProvider = globalProvider,
+                    compact = text.trim().length <= 24
+                )
+                scored.add(candidate to value)
             }
 
-            // Mã liền: 123456
-            codeRegex.findAll(line).forEach { match ->
-                val candidate = match.groupValues[1]
-                // Mã 4 số thuần lẫn trong câu dài mà không có từ khóa dễ là năm/giá/số trang.
-                val weakFourDigit = candidate.length == 4 &&
-                    candidate.all { it.isDigit() } &&
-                    !hasKeyword && line.length > 12
-                if (!weakFourDigit && isPlausible(candidate)) candidates.add(candidate)
+            // Mã liền.
+            contiguousRegex.findAll(line).forEach { match ->
+                consider(match.groupValues[1], match.range.first, false)
             }
 
-            // Mã tách nhóm: 123 456 -> 123456 (chỉ xét ở dòng có từ khóa để đỡ nhầm)
-            if (hasKeyword) {
-                spacedCode3Regex.findAll(line).forEach { match ->
-                    val candidate = match.groupValues[1] + match.groupValues[2] + match.groupValues[3]
-                    if (isPlausible(candidate)) candidates.add(candidate)
+            // Mã tách nhóm: chỉ xét khi dòng có tín hiệu OTP/code để tránh nhầm số điện thoại/ngày tháng.
+            if (lineStrong || lineMedium || globalStrong || globalMedium) {
+                grouped3Regex.findAll(line).forEach { match ->
+                    consider(
+                        match.groupValues[1] + match.groupValues[2] + match.groupValues[3],
+                        match.range.first,
+                        true
+                    )
                 }
-                spacedCodeRegex.findAll(line).forEach { match ->
-                    val candidate = match.groupValues[1] + match.groupValues[2]
-                    if (isPlausible(candidate)) candidates.add(candidate)
+                grouped2Regex.findAll(line).forEach { match ->
+                    consider(
+                        match.groupValues[1] + match.groupValues[2],
+                        match.range.first,
+                        true
+                    )
                 }
             }
         }
 
-        if (candidates.isEmpty()) return null
-        return candidates.maxWithOrNull(compareBy<String> { score(it, text) })
+        if (scored.isEmpty()) return null
+
+        val best = scored.maxByOrNull { it.second } ?: return null
+        return if (best.second >= thresholdFor(sourcePackage, globalStrong)) best.first.code else null
     }
 
     /** Chuyển số Unicode (Ả Rập, Devanagari, fullwidth...) về 0-9. */
@@ -92,7 +176,6 @@ object OtpParser {
         if (code.length !in 4..8) return false
         if (code.none { it.isDigit() }) return false
         if (code.all { it == code[0] }) return false
-        if (isSequentialDigits(code)) return false
         return true
     }
 
@@ -102,23 +185,78 @@ object OtpParser {
         return digits.zipWithNext().all { (a, b) -> kotlin.math.abs(b - a) == 1 }
     }
 
-    private fun score(code: String, fullText: String): Int {
-        var value = when (code.length) {
-            6 -> 30
-            in 4..8 -> 10
-            else -> 0
+    private fun score(
+        candidate: Candidate,
+        line: String,
+        lineStrong: Boolean,
+        lineMedium: Boolean,
+        lineNegative: Boolean,
+        lineNoise: Boolean,
+        fromGrouped: Boolean,
+        globalStrong: Boolean,
+        globalMedium: Boolean,
+        globalProvider: Boolean,
+        compact: Boolean
+    ): Int {
+        val code = candidate.code
+        var value = when {
+            code.length == 6 && code.all { it.isDigit() } -> 34
+            code.length == 6 -> 32
+            code.length == 7 || code.length == 8 -> 24
+            code.length == 5 -> 22
+            code.length == 4 && code.all { it.isDigit() } -> 6
+            else -> 14
         }
-        if (code.all { it.isDigit() }) value += 10
 
-        // Cộng điểm nếu từ khóa OTP nằm gần mã (ưu tiên mã đứng cạnh "code/mã/OTP").
-        val index = fullText.indexOf(code)
-        if (index >= 0) {
-            val start = (index - 40).coerceAtLeast(0)
-            val end = (index + code.length + 40).coerceAtMost(fullText.length)
-            if (keywordRegex.containsMatchIn(fullText.substring(start, end))) value += 40
-        } else if (keywordRegex.containsMatchIn(fullText)) {
-            value += 5
+        if (code.any { it.isLetter() } && code.any { it.isDigit() }) value += 6
+        if (fromGrouped) value += 4
+
+        if (code.all { it.isDigit() }) {
+            // Dãy tăng/giảm liên tiếp: chỉ chấp nhận khi có từ khóa OTP mạnh.
+            if (isSequentialDigits(code) && !lineStrong) value -= 35
+            // 1900..2099: gần như chắc chắn là năm nếu không có từ khóa mạnh.
+            if (code.length == 4 && code.toInt() in 1900..2099 && !lineStrong) value -= 30
         }
+
+        if (lineStrong) {
+            value += 60
+        } else if (lineMedium) {
+            value += 15
+        } else if (globalStrong) {
+            // Từ khóa OTP nằm ở dòng khác (tiêu đề email, tên người gửi…).
+            value += 15
+        } else if (globalMedium) {
+            value += 12
+        }
+
+        if (lineNegative) value -= 40
+        if (lineNoise) value -= 30
+        if (providerRegex.containsMatchIn(line)) {
+            value += 10
+        } else if (globalProvider) {
+            value += 6
+        }
+
+        // Mã 4 số gần như vô nghĩa nếu dòng không có từ khóa OTP mạnh.
+        if (code.length == 4 && code.all { it.isDigit() } && !lineStrong) value -= 25
+
+        // Tin rất ngắn, gần như chỉ có mỗi mã.
+        if (compact) value += if (lineStrong) 5 else 12
+
         return value
+    }
+
+    private fun thresholdFor(sourcePackage: String?, globalStrong: Boolean): Int {
+        val pkg = sourcePackage.orEmpty()
+        return when {
+            // Chat cá nhân: chỉ nhận khi có tín hiệu OTP rõ ràng.
+            pkg.contains("telegram") || pkg.contains("whatsapp") || pkg == "com.zing.zalo" ->
+                if (globalStrong) 50 else 70
+            // Gmail thường chỉ có tiêu đề + snippet ngắn.
+            pkg == "com.google.android.gm" -> 45
+            // SMS / app tin nhắn hệ thống: ưu tiên bắt được mã.
+            pkg == "sms" || pkg.contains("messaging") || pkg == "com.android.mms" -> 38
+            else -> 45
+        }
     }
 }

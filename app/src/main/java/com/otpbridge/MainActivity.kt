@@ -50,17 +50,38 @@ class MainActivity : android.app.Activity() {
         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
     }
 
+    /**
+     * Test cả trường hợp CÓ OTP và KHÔNG phải OTP, để kiểm tra khả năng phân biệt.
+     */
     private fun runSelfTest() {
-        val sample = "Your verification code is 482913. Do not share it."
-        val code = OtpParser.extract(sample)
-        if (code == null) {
-            Toast.makeText(this, "Parser không trích được mã mẫu", Toast.LENGTH_LONG).show()
-            return
+        val samples = listOf(
+            "Gmail" to "TikTok\nYour TikTok verification code is 739204. Do not share it.",
+            "Zalo" to "Mã xác thực Zalo: 482 913",
+            "SMS" to "[Google] G-482913 is your Google verification code.",
+            "Telegram" to "Telegram\nLogin code: 12345. Do not give this code to anyone.",
+            "WhatsApp" to "Your WhatsApp code is 123-456. Don't share this code.",
+            "Tin thường" to "Đơn hàng 123456 đã giao thành công, tổng 1.299.000đ",
+            "Chat thường" to "Mai đi cà phê lúc 19:30 nhé, số 123456"
+        )
+
+        val report = StringBuilder("Kết quả test parser:\n")
+        var positive: String? = null
+
+        for ((label, sample) in samples) {
+            val code = OtpParser.extract(sample, "com.google.android.gm")
+            report.append("• ").append(label).append(": ").append(code ?: "bỏ qua").append('\n')
+            if (code != null && positive == null) positive = code
         }
-        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText("otp-bridge-test", code))
-        Toast.makeText(this, "Đã copy mã test: $code", Toast.LENGTH_SHORT).show()
-        refreshStatus()
+
+        findViewById<TextView>(R.id.status).text = report.toString()
+
+        if (positive != null) {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("otp-bridge-test", positive))
+            Toast.makeText(this, "Đã copy mã test: $positive", Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(this, "Parser không trích được mã mẫu", Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun refreshStatus() {
@@ -74,8 +95,11 @@ class MainActivity : android.app.Activity() {
             appendLine("• com.google.android.gm (Gmail)")
             appendLine("• com.zing.zalo (Zalo)")
             appendLine("• com.google.android.apps.messaging (Tin nhắn Google)")
+            appendLine("• org.telegram.messenger (Telegram)")
+            appendLine("• com.whatsapp (WhatsApp)")
             appendLine()
             appendLine("Sau khi thay đổi scope, force-stop app đích rồi mở lại.")
+            appendLine("Nếu Gmail chỉ hiện tiêu đề, bật preview nội dung trong Gmail.")
         }
         findViewById<TextView>(R.id.status).text = status
     }
