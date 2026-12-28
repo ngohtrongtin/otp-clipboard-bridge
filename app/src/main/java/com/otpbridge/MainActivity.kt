@@ -1,9 +1,6 @@
 package com.otpbridge
 
 import android.Manifest
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -54,31 +51,36 @@ class MainActivity : android.app.Activity() {
      * Test cả trường hợp CÓ OTP và KHÔNG phải OTP, để kiểm tra khả năng phân biệt.
      */
     private fun runSelfTest() {
+        data class Sample(val label: String, val source: String, val text: String)
         val samples = listOf(
-            "Gmail" to "TikTok\nYour TikTok verification code is 739204. Do not share it.",
-            "Zalo" to "Mã xác thực Zalo: 482 913",
-            "SMS" to "[Google] G-482913 is your Google verification code.",
-            "Telegram" to "Telegram\nLogin code: 12345. Do not give this code to anyone.",
-            "WhatsApp" to "Your WhatsApp code is 123-456. Don't share this code.",
-            "Tin thường" to "Đơn hàng 123456 đã giao thành công, tổng 1.299.000đ",
-            "Chat thường" to "Mai đi cà phê lúc 19:30 nhé, số 123456"
+            Sample("Gmail", "com.google.android.gm", "TikTok\nYour TikTok verification code is 739204. Do not share it."),
+            Sample("Zalo", "com.zing.zalo", "Mã xác thực Zalo: 482 913"),
+            Sample("SMS", "sms", "[Google] G-482913 is your Google verification code."),
+            Sample("Telegram", "org.telegram.messenger", "Telegram\nLogin code: 12345. Do not give this code to anyone."),
+            Sample("WhatsApp", "com.whatsapp", "Your WhatsApp code is 123-456. Don't share this code."),
+            Sample("Tin thường", "com.google.android.gm", "Đơn hàng 123456 đã giao thành công, tổng 1.299.000đ"),
+            Sample("Chat thường", "org.telegram.messenger", "Mai đi cà phê lúc 19:30 nhé, số 123456"),
+            Sample("Mã tham chiếu", "com.google.android.gm", "OTP request complete\nReference number: 123456")
         )
 
         val report = StringBuilder("Kết quả test parser:\n")
         var positive: String? = null
 
-        for ((label, sample) in samples) {
-            val code = OtpParser.extract(sample, "com.google.android.gm")
-            report.append("• ").append(label).append(": ").append(code ?: "bỏ qua").append('\n')
+        for (sample in samples) {
+            val code = OtpParser.extract(sample.text, sample.source)
+            report.append("• ").append(sample.label).append(": ").append(code ?: "bỏ qua").append('\n')
             if (code != null && positive == null) positive = code
         }
 
         findViewById<TextView>(R.id.status).text = report.toString()
 
         if (positive != null) {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("otp-bridge-test", positive))
-            Toast.makeText(this, "Đã copy mã test: $positive", Toast.LENGTH_SHORT).show()
+            val copied = ClipboardWriter.write(this, positive)
+            if (copied && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                Toast.makeText(this, "Đã copy mã kiểm thử", Toast.LENGTH_SHORT).show()
+            } else if (!copied) {
+                Toast.makeText(this, "Không ghi được clipboard", Toast.LENGTH_LONG).show()
+            }
         } else {
             Toast.makeText(this, "Parser không trích được mã mẫu", Toast.LENGTH_LONG).show()
         }

@@ -85,7 +85,7 @@ object NotificationHook {
     /** Ghép nội dung từ Notification + text RemoteViews vừa dựng (dành cho Gmail). */
     private fun collectText(notification: Notification): String {
         val fromNotification = NotificationText.extract(notification).orEmpty()
-        val fromRemoteViews = RemoteViewsText.recent()
+        val fromRemoteViews = RemoteViewsText.consumeRecent()
 
         return when {
             fromNotification.isBlank() -> fromRemoteViews

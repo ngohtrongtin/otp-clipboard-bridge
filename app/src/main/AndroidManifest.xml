@@ -1,6 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <queries>
+        <package android:name="com.google.android.gm" />
+        <package android:name="com.zing.zalo" />
+        <package android:name="com.google.android.apps.messaging" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.telegram.messenger.web" />
+        <package android:name="org.telegram.plus" />
+        <package android:name="com.whatsapp" />
+        <package android:name="com.whatsapp.w4b" />
+        <package android:name="com.android.mms" />
+        <package android:name="com.samsung.android.messaging" />
+    </queries>
+
     <!-- Fallback: đọc mã OTP gửi qua SMS -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
 
@@ -42,10 +55,12 @@
             </intent-filter>
         </receiver>
 
-        <!-- Nhận mã từ hook (chạy trong process của app khác) -->
-        <receiver
-            android:name=".OtpReceiver"
-            android:exported="true" />
+        <!-- IPC dự phòng từ process app đích; provider tự xác minh UID gọi. -->
+        <provider
+            android:name=".OtpBridgeProvider"
+            android:authorities="com.otpbridge.bridge"
+            android:exported="true"
+            android:grantUriPermissions="false" />
 
         <!-- Dự phòng ghi clipboard từ background -->
         <service

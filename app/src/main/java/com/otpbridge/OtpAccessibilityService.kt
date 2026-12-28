@@ -27,9 +27,7 @@ class OtpAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    fun copyToClipboard(text: String) {
-        ClipboardWriter.write(this, text)
-    }
+    fun copyToClipboard(text: String): Boolean = ClipboardWriter.write(this, text)
 
     companion object {
         @Volatile

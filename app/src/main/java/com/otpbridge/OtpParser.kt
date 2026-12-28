@@ -14,7 +14,15 @@ object OtpParser {
     private data class Candidate(
         val code: String,
         val index: Int,
-        val line: String
+        val lineIndex: Int,
+        val line: String,
+        val fromGrouped: Boolean
+    )
+
+    private data class ScoredCandidate(
+        val candidate: Candidate,
+        val score: Int,
+        val strongContext: Boolean
     )
 
     /** Mã liền: 123456, G-482913, A1B2C3… */
@@ -75,7 +83,9 @@ object OtpParser {
             "ma\\s*(?:don|van|giam|khuyen|du|buu)|" +
             "bưu\\s*phẩm|buu\\s*pham|package|parcel|shipment|delivery|" +
             "giao\\s*hàng|giao\\s*hang|pickup|nhận\\s*hàng|nhan\\s*hang|" +
-            "transaction|giao\\s*dịch|giao\\s*dich|" +
+            "reference(?:\\s*(?:number|no|id))?|\\bref\\b|" +
+            "case\\s*(?:number|no|id)|request\\s*(?:number|no|id)|" +
+            "transaction(?:\\s*(?:id|number|no))?|giao\\s*dịch|giao\\s*dich|" +
             "points|điểm|diem|reward|phần\\s*thưởng|phan\\s*thuong|" +
             "subscribe|unsubscribe|newsletter)"
     )
@@ -102,35 +112,13 @@ object OtpParser {
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
         if (lines.isEmpty()) return null
 
-        val globalStrong = strongKeywordRegex.containsMatchIn(text)
-        val globalMedium = !globalStrong && mediumKeywordRegex.containsMatchIn(text)
-        val globalProvider = providerRegex.containsMatchIn(text)
         val compact = text.trim().length <= 24
-        val scored = ArrayList<Pair<Candidate, Int>>()
+        val candidates = ArrayList<Candidate>()
 
-        for (line in lines) {
-            val lineStrong = strongKeywordRegex.containsMatchIn(line)
-            val lineMedium = mediumKeywordRegex.containsMatchIn(line)
-            val lineNegative = negativeRegex.containsMatchIn(line)
-            val lineNoise = noiseRegex.containsMatchIn(line)
-
+        for ((lineIndex, line) in lines.withIndex()) {
             fun consider(code: String, index: Int, fromGrouped: Boolean) {
                 if (!isPlausible(code)) return
-                val candidate = Candidate(code, index, line)
-                val value = score(
-                    candidate = candidate,
-                    line = line,
-                    lineStrong = lineStrong,
-                    lineMedium = lineMedium,
-                    lineNegative = lineNegative,
-                    lineNoise = lineNoise,
-                    fromGrouped = fromGrouped,
-                    globalStrong = globalStrong,
-                    globalMedium = globalMedium,
-                    globalProvider = globalProvider,
-                    compact = compact
-                )
-                scored.add(candidate to value)
+                candidates.add(Candidate(code, index, lineIndex, line, fromGrouped))
             }
 
             // Mã liền.
@@ -138,15 +126,17 @@ object OtpParser {
                 consider(match.groupValues[1], match.range.first, false)
             }
 
-            // Mã tách nhóm: xét khi có tín hiệu OTP/code, hoặc khi cả thông báo rất ngắn.
-            if (lineStrong || lineMedium || globalStrong || globalMedium || compact) {
-                grouped3Regex.findAll(line).forEach { match ->
+            // Chỉ lấy nhóm 2 phần khi không có mẫu 3 phần để tránh ứng viên chồng lấn.
+            val grouped3 = grouped3Regex.findAll(line).toList()
+            if (grouped3.isNotEmpty()) {
+                grouped3.forEach { match ->
                     consider(
                         match.groupValues[1] + match.groupValues[2] + match.groupValues[3],
                         match.range.first,
                         true
                     )
                 }
+            } else {
                 grouped2Regex.findAll(line).forEach { match ->
                     consider(
                         match.groupValues[1] + match.groupValues[2],
@@ -157,10 +147,55 @@ object OtpParser {
             }
         }
 
-        if (scored.isEmpty()) return null
+        if (candidates.isEmpty()) return null
 
-        val best = scored.maxByOrNull { it.second } ?: return null
-        return if (best.second >= thresholdFor(sourcePackage, globalStrong)) best.first.code else null
+        // Chỉ ghép tín hiệu giữa các dòng khi toàn notification có đúng một mã khác nhau.
+        // Khi có nhiều mã, mỗi mã phải tự có ngữ cảnh đủ rõ trên dòng của nó.
+        val allowAdjacentContext = candidates.map { it.code }.distinct().size == 1
+        val scored = candidates.map { candidate ->
+            val radius = 80
+            val localStart = (candidate.index - radius).coerceAtLeast(0)
+            val localEnd = (candidate.index + candidate.code.length + radius).coerceAtMost(candidate.line.length)
+            val localContext = candidate.line.substring(localStart, localEnd)
+            val nearbyContext = if (allowAdjacentContext) {
+                val before = lines.getOrNull(candidate.lineIndex - 1).orEmpty().takeLast(radius)
+                val after = lines.getOrNull(candidate.lineIndex + 1).orEmpty().take(radius)
+                "$before\n$localContext\n$after"
+            } else {
+                localContext
+            }
+
+            val lineStrong = strongKeywordRegex.containsMatchIn(localContext)
+            val lineMedium = mediumKeywordRegex.containsMatchIn(localContext)
+            val nearbyStrong = !lineStrong && allowAdjacentContext &&
+                strongKeywordRegex.containsMatchIn(nearbyContext)
+            val nearbyMedium = !lineStrong && !lineMedium && allowAdjacentContext &&
+                mediumKeywordRegex.containsMatchIn(nearbyContext)
+            val value = score(
+                candidate = candidate,
+                lineStrong = lineStrong,
+                lineMedium = lineMedium,
+                nearbyStrong = nearbyStrong,
+                nearbyMedium = nearbyMedium,
+                lineNegative = negativeRegex.containsMatchIn(localContext),
+                lineNoise = noiseRegex.containsMatchIn(localContext),
+                providerLocal = providerRegex.containsMatchIn(localContext),
+                providerNearby = allowAdjacentContext && providerRegex.containsMatchIn(nearbyContext),
+                compact = compact
+            )
+            ScoredCandidate(candidate, value, lineStrong || nearbyStrong)
+        }
+
+        val best = scored.maxByOrNull { it.score } ?: return null
+        val threshold = thresholdFor(sourcePackage, best.strongContext)
+        if (best.score < threshold) return null
+
+        // Do not guess when two different values have nearly the same confidence.
+        val ambiguous = scored.any {
+            it.candidate.code != best.candidate.code &&
+                it.score >= threshold && best.score - it.score < 8
+        }
+        return if (ambiguous) null else best.candidate.code
     }
 
     /** Chuyển số Unicode (Ả Rập, Devanagari, fullwidth...) về 0-9. */
@@ -188,15 +223,14 @@ object OtpParser {
 
     private fun score(
         candidate: Candidate,
-        line: String,
         lineStrong: Boolean,
         lineMedium: Boolean,
+        nearbyStrong: Boolean,
+        nearbyMedium: Boolean,
         lineNegative: Boolean,
         lineNoise: Boolean,
-        fromGrouped: Boolean,
-        globalStrong: Boolean,
-        globalMedium: Boolean,
-        globalProvider: Boolean,
+        providerLocal: Boolean,
+        providerNearby: Boolean,
         compact: Boolean
     ): Int {
         val code = candidate.code
@@ -210,7 +244,7 @@ object OtpParser {
         }
 
         if (code.any { it.isLetter() } && code.any { it.isDigit() }) value += 6
-        if (fromGrouped) value += 4
+        if (candidate.fromGrouped) value += 4
 
         if (code.all { it.isDigit() }) {
             // Dãy tăng/giảm liên tiếp: chỉ chấp nhận khi có từ khóa OTP mạnh.
@@ -223,24 +257,23 @@ object OtpParser {
             value += 60
         } else if (lineMedium) {
             value += 18
-        } else if (globalStrong) {
-            // Từ khóa OTP nằm ở dòng khác (tiêu đề email, tên người gửi…).
+        } else if (nearbyStrong) {
             value += 15
-        } else if (globalMedium) {
+        } else if (nearbyMedium) {
             value += 14
         }
 
         if (lineNegative) value -= 40
         if (lineNoise) value -= 30
-        if (providerRegex.containsMatchIn(line)) {
+        if (providerLocal) {
             value += 10
-        } else if (globalProvider) {
+        } else if (providerNearby) {
             value += 6
         }
 
         // Mã 4 số: chấp nhận nếu có từ khóa OTP/code; nếu hoàn toàn không có thì trừ mạnh.
         if (code.length == 4 && code.all { it.isDigit() } && !lineStrong) {
-            if (lineMedium || globalMedium) {
+            if (lineMedium || nearbyMedium) {
                 value += 16
             } else {
                 value -= 25
@@ -253,12 +286,12 @@ object OtpParser {
         return value
     }
 
-    private fun thresholdFor(sourcePackage: String?, globalStrong: Boolean): Int {
+    private fun thresholdFor(sourcePackage: String?, strongContext: Boolean): Int {
         val pkg = sourcePackage.orEmpty()
         return when {
             // Chat cá nhân: chỉ nhận khi có tín hiệu OTP rõ ràng.
             pkg.contains("telegram") || pkg.contains("whatsapp") || pkg == "com.zing.zalo" ->
-                if (globalStrong) 45 else 60
+                if (strongContext) 45 else 60
             // Gmail thường chỉ có tiêu đề + snippet ngắn.
             pkg == "com.google.android.gm" -> 42
             // SMS / app tin nhắn hệ thống: ưu tiên bắt được mã.

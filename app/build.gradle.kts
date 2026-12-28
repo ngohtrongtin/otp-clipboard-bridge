@@ -38,4 +38,5 @@ dependencies {
     // API của Xposed/LSPosed: chỉ cần lúc compile, không đóng gói vào APK.
     compileOnly("de.robv.android.xposed:api:82")
     implementation("androidx.core:core-ktx:1.13.1")
+    testImplementation("junit:junit:4.13.2")
 }

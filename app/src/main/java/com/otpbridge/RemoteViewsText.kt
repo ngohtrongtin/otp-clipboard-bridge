@@ -12,7 +12,7 @@ import java.util.ArrayDeque
  */
 object RemoteViewsText {
 
-    private const val WINDOW_MS = 5000L
+    private const val WINDOW_MS = 2000L
     private const val MAX_ENTRIES = 40
     private const val MAX_TEXT_LENGTH = 500
 
@@ -33,17 +33,21 @@ object RemoteViewsText {
         }
     }
 
-    fun recent(): String {
+    fun consumeRecent(): String {
         synchronized(this) {
             val now = System.currentTimeMillis()
             trim(now)
             if (entries.isEmpty()) return ""
-            return entries.map { it.text }.distinct().joinToString("\n").take(2000)
+            val text = entries.map { it.text }.distinct().joinToString("\n").take(2000)
+            entries.clear()
+            return text
         }
     }
 
     private fun trim(now: Long) {
-        while (entries.isNotEmpty() && now - entries.peekFirst().at > WINDOW_MS) {
+        while (true) {
+            val oldest = entries.peekFirst() ?: break
+            if (now - oldest.at <= WINDOW_MS) break
             entries.removeFirst()
         }
     }

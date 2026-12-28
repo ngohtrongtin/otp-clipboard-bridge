@@ -20,6 +20,6 @@ class SmsReceiver : BroadcastReceiver() {
         if (body.isEmpty()) return
 
         val code = OtpParser.extract(body) ?: return
-        OtpBus.publish(context, code, "sms")
+        OtpBus.publish(context, code, "sms", allowBridge = false)
     }
 }

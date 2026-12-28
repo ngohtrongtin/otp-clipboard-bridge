@@ -4,12 +4,18 @@ on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
+    inputs:
+      publish_debug_release:
+        description: Publish this debug APK as a GitHub Release
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -48,6 +54,11 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Run parser unit tests
+        run: |
+          chmod +x ./gradlew
+          ./gradlew testDebugUnitTest --no-daemon
+
       - name: Build debug APK
         run: |
           chmod +x ./gradlew
@@ -75,11 +86,23 @@ jobs:
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-      # Tạo Release để tải file .apk trực tiếp (không cần giải nén artifact).
-      - name: Create Release
+  publish-debug-release:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_debug_release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: otp-clipboard-bridge-debug
+          path: release-files
+
+      - name: Create debug release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: OTP Clipboard Bridge build ${{ github.run_number }}
-          files: app/build/outputs/apk/debug/*.apk
+          tag_name: debug-${{ github.run_number }}
+          name: OTP Clipboard Bridge debug build ${{ github.run_number }}
+          files: release-files/*.apk
           generate_release_notes: false

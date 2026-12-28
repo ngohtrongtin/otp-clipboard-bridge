@@ -1,0 +1,116 @@
+{
+  ".github/workflows/build-apk.yml": {
+    "mtime": 1798486126.8538527,
+    "seen": 1798486141.6328263,
+    "ast_hash": "1764c48b5d5c96d4d8f7eb96b60a1941",
+    "semantic_hash": ""
+  },
+  "app/build.gradle.kts": {
+    "mtime": 1798485353.7749813,
+    "seen": 1798485537.569254,
+    "ast_hash": "8a4ca6a0d884bd8d980a58c736f8ebc6",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/com/otpbridge/ClipboardWriter.kt": {
+    "mtime": 1798485144.5180328,
+    "seen": 1798485537.569254,
+    "ast_hash": "b4699d922c2858fae5b1cf2e590c96b3",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/com/otpbridge/HookEntry.kt": {
+    "mtime": 1798484256.3809538,
+    "seen": 1798485537.569254,
+    "ast_hash": "13cfb02a31ad845bbbe0f8c3f1951af6",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/com/otpbridge/MainActivity.kt": {
+    "mtime": 1798485754.668692,
+    "seen": 1798485763.2194579,
+    "ast_hash": "38ba2a9b49741dd52f30f85672958b68",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/com/otpbridge/NotificationHook.kt": {
+    "mtime": 1798485317.6938264,
+    "seen": 1798485537.569254,
+    "ast_hash": "ce451d87cb61c5a90f35f0670feed754",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/com/otpbridge/NotificationText.kt": {
+    "mtime": 1798485899.2112176,
+    "seen": 1798485903.4628627,
+    "ast_hash": "7e9a0b01ba6832ef11f6d06ab60ef765",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/com/otpbridge/OtpAccessibilityService.kt": {
+    "mtime": 1798485144.5203822,
+    "seen": 1798485537.569254,
+    "ast_hash": "c1ddb298f0822edb51a8f0e6be3be6bc",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/com/otpbridge/OtpBridgeProvider.kt": {
+    "mtime": 1798485754.6643002,
+    "seen": 1798485763.2194579,
+    "ast_hash": "5697d702b4da2018151d5f00dd728327",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/com/otpbridge/OtpBus.kt": {
+    "mtime": 1798485754.6643002,
+    "seen": 1798485763.2194579,
+    "ast_hash": "39be057c5ab04a721570122fa2b0e0ab",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/com/otpbridge/OtpParser.kt": {
+    "mtime": 1798485208.2651858,
+    "seen": 1798485537.569254,
+    "ast_hash": "2c840f56ca679c21041a8fce820f2a87",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/com/otpbridge/RemoteViewsText.kt": {
+    "mtime": 1798485754.6666627,
+    "seen": 1798485763.2194579,
+    "ast_hash": "06dfdcab06309dd8e890994a7c60bac9",
+    "semantic_hash": ""
+  },
+  "app/src/main/java/com/otpbridge/SmsReceiver.kt": {
+    "mtime": 1798485144.5203822,
+    "seen": 1798485537.569254,
+    "ast_hash": "a9ff1d21f4fedf75810f6592cfafc459",
+    "semantic_hash": ""
+  },
+  "app/src/test/java/com/otpbridge/OtpParserTest.kt": {
+    "mtime": 1798485374.552326,
+    "seen": 1798485537.569254,
+    "ast_hash": "42a070cee6a676660ba8b2c1dafd3f5d",
+    "semantic_hash": ""
+  },
+  "build.gradle.kts": {
+    "mtime": 1798484256.3888288,
+    "seen": 1798485537.569254,
+    "ast_hash": "5a52a1a1c8fedabec911c3e8e1ff3975",
+    "semantic_hash": ""
+  },
+  "gradlew": {
+    "mtime": 1798484256.3913317,
+    "seen": 1798485537.569254,
+    "ast_hash": "66475fbab3d842ebef119def02dca5fd",
+    "semantic_hash": ""
+  },
+  "settings.gradle.kts": {
+    "mtime": 1798484256.3913317,
+    "seen": 1798485537.569254,
+    "ast_hash": "e86d363427a5b19776bc0bdeb501149d",
+    "semantic_hash": ""
+  },
+  "COMPATIBILITY.md": {
+    "mtime": 1798486677.9532332,
+    "seen": 1798486723.1099079,
+    "ast_hash": "ce57e066acd2fcb83e01f6eab93f59ce",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1798486126.856199,
+    "seen": 1798486141.6328263,
+    "ast_hash": "d3d7f93b2bb822b8d2f8d6823ea8523c",
+    "semantic_hash": ""
+  }
+}
